@@ -5,6 +5,12 @@
 #
 # Notes must be single-line: nfpm renders every continuation line of a
 # multi-line scalar as a bogus sub-bullet.
+- semver: 1.2.1
+  date: '2026-12-01T00:00:00Z'
+  packager: Leon Becker <13580066+beleon@users.noreply.github.com>
+  changes:
+  - note: 'Apostrophes in highlighted code blocks show as apostrophes again. Since 1.2 they appeared as "& #x27 ;", because md4c 0.6 writes them as a hexadecimal character reference that mdview did not decode. Numeric character references are now decoded everywhere mdview decodes HTML, including headings and the outline.'
+
 - semver: 1.2.0
   date: '2026-11-23T00:00:00Z'
   packager: Leon Becker <13580066+beleon@users.noreply.github.com>
