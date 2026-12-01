@@ -51,7 +51,42 @@ static inline std::string html_decode(const std::string &s) {
             else if (s.compare(i, 4, "&gt;")   == 0) { r += '>';  i += 4; }
             else if (s.compare(i, 6, "&quot;") == 0) { r += '"';  i += 6; }
             else if (s.compare(i, 6, "&apos;") == 0) { r += '\''; i += 6; }
-            else if (s.compare(i, 5, "&#39;")  == 0) { r += '\''; i += 5; }
+            else if (i + 1 < s.size() && s[i + 1] == '#') {
+                /* Numeric reference: &#39; or &#x27; (md4c >= 0.6 emits the
+                   hex form for apostrophes). */
+                size_t j = i + 2;
+                bool hex = j < s.size() && (s[j] == 'x' || s[j] == 'X');
+                if (hex) j++;
+                size_t digits = j;
+                unsigned long cp = 0;
+                while (j < s.size() && j - digits < 8 &&
+                       (hex ? isxdigit((unsigned char)s[j])
+                            : isdigit((unsigned char)s[j]))) {
+                    char c = s[j++];
+                    int d = c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10;
+                    cp = cp * (hex ? 16 : 10) + d;
+                }
+                bool ok = j > digits && j < s.size() && s[j] == ';' &&
+                          cp > 0 && cp <= 0x10FFFF &&
+                          !(cp >= 0xD800 && cp <= 0xDFFF);
+                if (!ok) { r += s[i++]; continue; }
+                if (cp < 0x80) {
+                    r += (char)cp;
+                } else if (cp < 0x800) {
+                    r += (char)(0xC0 | (cp >> 6));
+                    r += (char)(0x80 | (cp & 0x3F));
+                } else if (cp < 0x10000) {
+                    r += (char)(0xE0 | (cp >> 12));
+                    r += (char)(0x80 | ((cp >> 6) & 0x3F));
+                    r += (char)(0x80 | (cp & 0x3F));
+                } else {
+                    r += (char)(0xF0 | (cp >> 18));
+                    r += (char)(0x80 | ((cp >> 12) & 0x3F));
+                    r += (char)(0x80 | ((cp >> 6) & 0x3F));
+                    r += (char)(0x80 | (cp & 0x3F));
+                }
+                i = j + 1;
+            }
             else                                      { r += s[i++]; }
         } else {
             r += s[i++];
