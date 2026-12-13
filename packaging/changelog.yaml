@@ -5,6 +5,13 @@
 #
 # Notes must be single-line: nfpm renders every continuation line of a
 # multi-line scalar as a bogus sub-bullet.
+- semver: 1.2.2
+  date: '2026-12-13T00:00:00Z'
+  packager: Leon Becker <13580066+beleon@users.noreply.github.com>
+  changes:
+  - note: 'Scrolling long documents is much faster: each frame draws only what is on screen instead of the whole document (a 900-line README went from 165 ms to 9 ms per frame). Find, selection and links work as before.'
+  - note: 'A code block is as wide as its longest line, so its background and border no longer stop at the page edge when scrolled right; the copy button stays at the visible right edge.'
+
 - semver: 1.2.1
   date: '2026-12-01T00:00:00Z'
   packager: Leon Becker <13580066+beleon@users.noreply.github.com>
