@@ -122,7 +122,7 @@ static std::string md2html(const std::string &md, bool dark, int font_size) {
         "h4{font-size:%dpx;margin-top:%dpx;margin-bottom:%dpx}"
         "p{margin-top:%dpx;margin-bottom:%dpx}"
         "code{background-color:%s;padding:2px 4px;font-family:Monospace;font-size:%dpx}"
-        "pre{background-color:%s;padding:%dpx;font-family:Monospace;font-size:%dpx;border:1px solid %s}"
+        "pre{background-color:%s;padding:%dpx;font-family:Monospace;font-size:%dpx;border:1px solid %s;width:max-content;min-width:100%%;box-sizing:border-box}"
         "pre code{padding:0;background-color:transparent}"
         "blockquote{margin-left:0;padding-left:%dpx;border-left:4px solid %s;color:%s}"
         "a{color:%s}table{border-collapse:collapse;margin:%dpx 0}"
@@ -737,11 +737,17 @@ static int toc_index_at(App *a, int x, int y) {
 
 /* Convert a code block's top-right corner from doc coords to the
    viewport-space rect of its copy button. The button sits just inside
-   the block's top-right padding. */
+   the block's top-right padding. A block grows as wide as its longest
+   line, so its right edge can lie beyond the viewport; the button then
+   stays pinned to the visible right edge (never left of the block's own
+   left edge) so it remains reachable at any horizontal scroll. */
 static void copy_button_rect(App *a, const App::CodeBlockHit &cb,
                              int &out_x, int &out_y) {
     int tw = toc_w(a);
-    out_x = (int)((cb.x + cb.w) * a->zoom - a->scroll_x) + tw - COPY_BTN_W - COPY_BTN_PAD;
+    int left  = (int)(cb.x * a->zoom - a->scroll_x) + tw;
+    int right = (int)((cb.x + cb.w) * a->zoom - a->scroll_x) + tw;
+    int vis_right = tw + a->vp_w - (sbv(a).vis ? SB_W : 0);
+    out_x = std::max(std::min(right, vis_right) - COPY_BTN_W - COPY_BTN_PAD, left + COPY_BTN_PAD);
     out_y = (int)((cb.y) * a->zoom - a->scroll_y) + COPY_BTN_PAD;
 }
 
