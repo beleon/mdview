@@ -186,7 +186,13 @@ public:
     void set_scroll_offset(int sy){sy_=sy;} void set_scroll_offset_x(int sx){sx_=sx;}
     void set_base_dir(const std::string &d){bd_=d;}
     void set_render_cr(cairo_t *cr){rcr_=cr;}
-    void begin_record(){spans_.clear();}
+    /* Text spans (for find, selection, hit testing) are collected in a
+       dedicated record pass over the whole document, run once per layout
+       with a null hdc and a zero offset so positions are document
+       coordinates. Every paint callback returns early on a null hdc, and
+       draw_text records instead of painting while recording_ is set. */
+    void begin_record(){spans_.clear();recording_=true;}
+    void end_record(){recording_=false;}
     const std::vector<TextSpan>&spans()const{return spans_;}
     Selection&selection(){return sel_;}
 
@@ -600,8 +606,11 @@ public:
 
     void draw_text(litehtml::uint_ptr hdc, const char *text, litehtml::uint_ptr hFont,
                    litehtml::web_color color, const litehtml::position &pos)override{
-        auto*cr=(cairo_t*)hdc;auto*f=(CairoFont*)hFont;if(!cr||!f)return;
-        spans_.push_back({(int)pos.x+sx_,(int)pos.y+sy_,(int)pos.width,(int)pos.height,std::string(text),f->desc});
+        auto*cr=(cairo_t*)hdc;auto*f=(CairoFont*)hFont;if(!f)return;
+        /* Record pass (see begin_record): note where the run sits and
+           paint nothing. Paint passes never touch spans_. */
+        if(recording_){spans_.push_back({(int)pos.x,(int)pos.y,(int)pos.width,(int)pos.height,std::string(text),f->desc});return;}
+        if(!cr)return;
         set_color(cr,color);
         PangoLayout*layout=pango_cairo_create_layout(cr);
         /* Match the measurement layout: no metric hinting → glyph widths
@@ -772,7 +781,7 @@ private:
     std::string bd_;
     cairo_surface_t*ss_;cairo_t*sc_;PangoLayout*pl_;
     cairo_t*rcr_=nullptr;
-    std::vector<TextSpan>spans_;Selection sel_;
+    std::vector<TextSpan>spans_;bool recording_=false;Selection sel_;
     std::map<std::string,CachedImage*>imgs_;
     std::function<void(const std::string&)> anchor_click_cb_;
     std::function<void(const std::string&)> cursor_cb_;

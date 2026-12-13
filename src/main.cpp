@@ -462,12 +462,26 @@ static void collect_pre_positions(litehtml::element::ptr root,
     }
 }
 
+/* Walk the whole document once and record every text run's position for
+   find, selection and hit testing. This used to happen as a side effect of
+   painting, which forced every frame to draw the entire document; now a
+   frame only draws the visible band (see on_redraw). Must run after every
+   layout, since that is the only thing that moves text. */
+static void record_text_spans(App *a) {
+    a->con.set_render_cr(nullptr);
+    a->con.begin_record();
+    litehtml::position clip(0, 0, a->doc_w, a->doc_h);
+    a->doc->draw((litehtml::uint_ptr)nullptr, 0, 0, &clip);
+    a->con.end_record();
+}
+
 static void do_layout(App *a) {
     if (!a->doc) return;
     a->con.set_viewport(a->vp_w, a->vp_h);
     a->doc->render(a->vp_w, litehtml::render_all);
     a->doc_w = a->doc->width();
     a->doc_h = a->doc->height();
+    record_text_spans(a);
     a->match_count_dirty = true;  /* layout changed → positions invalid */
     /* Re-collect code-block positions whenever layout changes. Sources of
        layout change include zoom, font-size, dark-mode reshade, live reload. */
@@ -1429,7 +1443,6 @@ static void on_redraw(mdv_window *w, cairo_t *cr, int ww, int hh, void *ud) {
     int dsx = (int)(a->scroll_x / a->zoom), dsy = (int)(a->scroll_y / a->zoom);
     a->con.set_scroll_offset(dsy);
     a->con.set_scroll_offset_x(dsx);
-    a->con.begin_record();
 
     cairo_save(cr);
     /* Clip + translate so doc rendering happens in the doc area only
@@ -1446,11 +1459,19 @@ static void on_redraw(mdv_window *w, cairo_t *cr, int ww, int hh, void *ud) {
     /* Clip is in the same coordinate frame as element positions inside
        litehtml's draw chain. Since we pass (-dsx, -dsy) as the root offset,
        child elements compute pos = doc_pos + (-dsx, -dsy), i.e. in viewport
-       coords. A clip of (0, 0, doc_w, doc_h) therefore excludes anything
-       above the viewport (pos.y < 0) — including text we still want
-       recorded so find can match across the whole document. Pass the
-       document's full extent in viewport coords instead. */
-    litehtml::position clip(-dsx, -dsy, a->doc_w, a->doc_h);
+       coords. litehtml skips every subtree whose bounds miss the clip, so
+       the clip is what keeps a frame's cost proportional to what is on
+       screen rather than to the length of the document.
+
+       Vertically it is the viewport plus a margin: litehtml culls on an
+       element's content box, so without the margin a block whose padding
+       or border pokes into view while its content is still outside would
+       lose that sliver of background. Horizontally it spans the whole
+       document: a wide <pre> or table overflows its parent, and culling on
+       the parent's box would drop it once scrolled far enough right. */
+    const int CULL_MARGIN = 128;
+    litehtml::position clip(-dsx, -CULL_MARGIN, std::max(a->doc_w, dsx + (int)std::ceil(a->vp_w / a->zoom)),
+                            (int)std::ceil(hh / a->zoom) + 2 * CULL_MARGIN);
     a->con.set_render_cr(cr);
     a->doc->draw((litehtml::uint_ptr)cr, -dsx, -dsy, &clip);
     a->con.set_render_cr(nullptr);
